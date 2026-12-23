@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Report a room problem · Mess C</title>
+<style>
+:root{--pri:#1d3b8b;--acc:#ff7a1a;--ink:#10223a;--mute:#5a6b82;--line:#dfe6ef;--card:#f4f7fb;--ok:#1f7a4d;--bad:#c0392b}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#fff}
+[hidden]{display:none!important}
+.bar{background:var(--pri);color:#fff;padding:20px 18px 16px}
+.bar h1{font-size:20px;margin:0}
+.room{display:inline-block;margin-top:8px;background:var(--acc);color:var(--ink);font-weight:700;padding:4px 12px;border-radius:8px;font-size:18px;min-height:35px}
+main{max-width:520px;margin:0 auto;padding:18px 18px 40px}
+.lbl{font-weight:600;font-size:15px;margin-bottom:6px}
+.cats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:inherit;min-height:48px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.cats button[aria-pressed=true]{background:var(--pri);color:#fff;border-color:var(--pri)}
+textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);min-height:100px}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;border:2px dashed var(--line);border-radius:12px;padding:12px;text-align:center;font-weight:600;cursor:pointer;touch-action:manipulation}
+.drop img{width:100%;height:200px;object-fit:contain;border-radius:8px;display:block}
+.go{background:var(--pri);color:#fff;border-color:var(--pri);font-weight:700;font-size:17px;width:100%}
+.go:disabled{opacity:.6}
+.err{color:var(--bad);font-weight:600}
+.done{text-align:center;padding:30px 10px}
+.done h2{color:var(--ok);margin:0 0 8px}
+.tk{font-size:32px;font-weight:800;color:var(--pri);margin:8px 0}
+.small{font-size:13px;color:var(--mute)}
+.sec{margin-top:18px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#busy{position:fixed;inset:0;background:rgba(16,34,58,.72);display:flex;align-items:center;justify-content:center;z-index:9;padding:24px;touch-action:none}
+#busy .box{background:#fff;border-radius:18px;padding:26px 22px;text-align:center;max-width:320px;width:100%}
+.spin{width:54px;height:54px;border-radius:50%;border:6px solid var(--line);border-top-color:var(--pri);margin:0 auto 14px;animation:sp .9s linear infinite}
+.track{height:8px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:14px}
+.track i{display:block;height:100%;width:40%;background:var(--acc);border-radius:8px;animation:mv 1.3s ease-in-out infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@keyframes mv{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+@media (prefers-reduced-motion:reduce){.spin,.track i{animation-duration:3s}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>Report a room problem · রুমের সমস্যা জানান</h1>
+  <div class="room" id="room">Loading room…</div>
+</div>
+<main>
+  <p class="err" id="fatal" hidden></p>
+  <div id="form" hidden>
+    <div>
+      <div class="lbl">What is the problem? · সমস্যা কী?</div>
+      <div class="cats" id="cats"></div>
+    </div>
+    <div class="sec">
+      <div class="lbl">Describe it (optional if you add a photo) · বিবরণ</div>
+      <textarea id="desc" maxlength="1000" placeholder="e.g. AC is dripping water"></textarea>
+    </div>
+    <div class="sec">
+      <label class="drop" id="drop" for="photo"><span>📷 Add photo · ছবি যোগ করুন</span></label>
+      <input type="file" id="photo" accept="image/*" hidden>
+    </div>
+    <p class="err" id="msg"></p>
+    <button class="go" id="send">Submit · জমা দিন</button>
+  </div>
+  <div class="done" id="done" hidden>
+    <h2>Complaint received · অভিযোগ গ্রহণ করা হয়েছে</h2>
+    <div>Tracking number</div>
+    <div class="tk" id="tk"></div>
+    <p class="small">The Barrack NCO has been informed.</p>
+    <button id="again" style="padding:0 18px">Report another problem</button>
+  </div>
+</main>
+<div id="busy" hidden role="status" aria-live="polite">
+  <div class="box"><div class="spin"></div><b id="busyT">Please wait…</b><div class="small" id="busyS"></div><div class="track"><i></i></div></div>
+</div>
+
+<script>
+{
+// Your Apps Script web app URL (ends in /exec).
+const API = 'https://script.google.com/macros/s/AKfycbzBVJ8EDO36-u4x3Td3cSaH3hog7gDlLG-8mmcjZ-2w4cfX0mtoMMQJo9Lm4rD59hmC/exec';
+
+const $ = i => document.getElementById(i);
+const CODE = (new URLSearchParams(location.search).get('r') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 20);
+let cat = '', photo = null, previewUrl = '';
+let working = false, lockedUntil = 0;
+const locked = () => working || Date.now() < lockedUntil;
+const paint = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
+
+/** POST as text/plain so the browser sends it without a CORS preflight; Apps Script then allows the reply. */
+async function api(action, data) {
+  let r;
+  try {
+    r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ action: action }, data)), redirect: 'follow' });
+  } catch (e) { throw new Error('No internet connection. Please try again.'); }
+  let j;
+  try { j = await r.json(); } catch (e) { throw new Error('Server did not answer properly. Please try again.'); }
+  if (!j.ok) throw new Error(String(j.error || 'Something went wrong.').replace(/^[A-Z_]+:\s*/, ''));
+  return j.data;
+}
+
+function busy(on, title, sub) {
+  working = on;
+  $('busy').hidden = !on;
+  if (on) { $('busyT').textContent = title; $('busyS').textContent = sub || ''; }
+  else lockedUntil = Date.now() + 800;   // ignore late taps made while busy
+}
+
+/* ---- load room ---- */
+async function start() {
+  if (!CODE) { fail('This link has no room code. Please scan the QR code in your room again.'); return; }
+  try {
+    const info = await api('roomInfo', { code: CODE });
+    $('room').textContent = info.b + ' · Room ' + info.r;
+    $('cats').innerHTML = info.cats.map(() => '<button type="button" aria-pressed="false"></button>').join('');
+    [...$('cats').children].forEach((b, i) => { b.textContent = info.cats[i]; b.dataset.c = info.cats[i]; });
+    $('form').hidden = false;
+  } catch (e) { fail(e.message); }
+}
+function fail(m) { $('room').hidden = true; $('fatal').textContent = m; $('fatal').hidden = false; }
+
+$('cats').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || locked()) return;
+  cat = b.dataset.c;
+  [...$('cats').children].forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+
+/* ---- photo: shrink in a background worker where possible, so the screen never freezes ---- */
+const MAX = 1000, Q = 0.7;
+const WORKER_SRC = `self.onmessage = async e => {
+  try {
+    const bmp = await createImageBitmap(e.data.file, { imageOrientation: 'from-image' });
+    const s = Math.min(1, e.data.max / Math.max(bmp.width, bmp.height));
+    const c = new OffscreenCanvas(Math.round(bmp.width * s), Math.round(bmp.height * s));
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    self.postMessage({ blob: await c.convertToBlob({ type: 'image/jpeg', quality: e.data.q }) });
+  } catch (err) { self.postMessage({ error: String(err) }); }
+};`;
+function shrinkInWorker(file) {
+  return new Promise((res, rej) => {
+    if (!window.Worker || !window.OffscreenCanvas) return rej(new Error('no worker'));
+    let w;
+    try { w = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' }))); } catch (x) { return rej(x); }
+    const t = setTimeout(() => { w.terminate(); rej(new Error('timeout')); }, 25000);
+    w.onmessage = e => { clearTimeout(t); w.terminate(); e.data.blob ? res(e.data.blob) : rej(new Error(e.data.error)); };
+    w.onerror = x => { clearTimeout(t); w.terminate(); rej(x); };
+    w.postMessage({ file: file, max: MAX, q: Q });
+  });
+}
+function loadImg(file) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => rej(new Error('bad image'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+async function shrinkOnPage(file) {
+  let src;
+  try { src = await createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 900, resizeQuality: 'medium' }); }
+  catch (x) { src = await loadImg(file); }
+  const s = Math.min(1, MAX / Math.max(src.width, src.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(src.width * s); c.height = Math.round(src.height * s);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  if (src.close) src.close();
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('encode')), 'image/jpeg', Q));
+}
+const toDataUrl = blob => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(r.result); r.onerror = () => rej(r.error);
+  r.readAsDataURL(blob);
+});
+
+$('drop').addEventListener('click', () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+$('photo').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('msg').textContent = '';
+  busy(true, 'Preparing photo…', 'ছবি প্রস্তুত হচ্ছে');
+  await paint();
+  try {
+    let blob;
+    try { blob = await shrinkInWorker(f); } catch (x) { blob = await shrinkOnPage(f); }
+    photo = await toDataUrl(blob);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(blob);
+    $('drop').innerHTML = '<img alt="Selected photo"><span>Change photo</span>';
+    $('drop').querySelector('img').src = previewUrl;
+  } catch (x) {
+    photo = null;
+    $('msg').textContent = 'Could not read that photo. Try another.';
+  }
+  e.target.value = '';
+  busy(false);
+});
+
+/* ---- submit ---- */
+$('send').addEventListener('click', async () => {
+  if (locked()) return;
+  const desc = $('desc').value.trim();
+  if (!cat) { $('msg').textContent = 'Please pick what the problem is.'; return; }
+  if (!desc && !photo) { $('msg').textContent = 'Please add a short description or a photo.'; return; }
+  $('msg').textContent = '';
+  $('send').disabled = true;
+  busy(true, photo ? 'Uploading photo…' : 'Sending…', "Please don't close this page · পেজটি বন্ধ করবেন না");
+  await paint();
+  try {
+    const id = await api('submitComplaint', { code: CODE, cat: cat, desc: desc, photo: photo });
+    $('tk').textContent = id;
+    $('form').hidden = true; $('done').hidden = false;
+    window.scrollTo(0, 0);
+  } catch (e) {
+    $('msg').textContent = e.message;
+  }
+  $('send').disabled = false;
+  busy(false);
+});
+
+$('again').addEventListener('click', () => {
+  cat = ''; photo = null; $('desc').value = '';
+  $('drop').innerHTML = '<span>📷 Add photo · ছবি যোগ করুন</span>';
+  [...$('cats').children].forEach(x => x.setAttribute('aria-pressed', 'false'));
+  $('form').hidden = false; $('done').hidden = true;
+});
+
+start();
+}
+</script>
+</body>
+</html>
