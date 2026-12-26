@@ -26,11 +26,21 @@ main{max-width:520px;margin:0 auto;padding:18px 18px 48px}
 </head>
 <body>
 <div class="bar">
-  <h1>Report a room problem · রুমের সমস্যা জানান</h1>
+  <h1 id="h1">Report a room problem · রুমের সমস্যা জানান</h1>
   <div class="room" id="room">Loading room…</div>
 </div>
 
 <style>
+.welcome{background:#eef3ff;border:1px solid #cdd9f7;border-radius:14px;padding:14px 16px;margin-bottom:14px}
+.welcome h2{margin:0 0 4px;font-size:20px}
+.welcome p{margin:0;color:#33445c}
+.me{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.me .sum{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.me .sum button{min-height:40px;padding:0 14px}
+.fld{display:grid;gap:4px;margin-top:10px;font-weight:600;font-size:15px}
+.fld input,.fld select{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);min-height:46px;width:100%}
+.fld .opt{font-weight:400;color:var(--mute);font-size:13px;display:inline}
+.fld{grid-template-columns:minmax(0,1fr)}.fld>span.opt{margin-left:4px}
 .notice{background:#fff4ea;border:1px solid #ffd2ad;border-radius:12px;padding:12px 14px;margin-bottom:6px}
 .notice b{display:block;margin-bottom:4px}
 .notice li{margin:2px 0}
@@ -51,11 +61,33 @@ textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);bor
 <main>
   <p class="err" id="fatal" hidden></p>
 
+  <div class="welcome" id="welcome" hidden>
+    <h2 id="wTitle">Welcome to Officers Mess C 👋</h2>
+    <p id="wText"></p>
+  </div>
+
   <div id="form" hidden>
     <div class="notice" id="openBox" hidden>
       <b>Already reported for this room · আগেই জানানো হয়েছে</b>
       <ul id="openList" style="margin:0;padding-left:20px"></ul>
       <div class="small">If your problem is one of these, there is no need to report it again.</div>
+    </div>
+
+    <div id="meBox" hidden>
+      <div class="lbl">Your details · আপনার তথ্য</div>
+      <div class="me">
+        <div class="sum" id="meSum" hidden><div id="meTxt"></div><button type="button" id="meEdit">Edit</button></div>
+        <div id="meForm">
+          <label class="fld">Name · নাম<input id="fName" autocomplete="name" maxlength="80"></label>
+          <label class="fld">Rank <span class="opt">(optional)</span><input id="fRank" maxlength="30" placeholder="e.g. Maj"></label>
+          <label class="fld">BA no <span class="opt">(optional)</span><input id="fBa" maxlength="20" inputmode="numeric"></label>
+          <label class="fld">Mobile · মোবাইল<input id="fMob" type="tel" autocomplete="tel" maxlength="16" placeholder="01XXXXXXXXX"></label>
+          <div class="small" style="margin-top:6px">Saved on this phone, so next time you won't need to type them.</div>
+        </div>
+      </div>
+      <label class="fld" id="roomL" style="margin-top:16px">Which room? <span class="opt">(if the problem is inside a room)</span>
+        <select id="fRoom"><option value="">Not a room · in the corridor</option></select></label>
+      <label class="fld"><span id="whereT">Where exactly? <span class="opt">(optional)</span></span><input id="fWhere" maxlength="100" placeholder="e.g. near the stairs, washroom"></label>
     </div>
 
     <div class="sec" style="margin-top:12px">
@@ -180,7 +212,21 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const qs = new URLSearchParams(location.search);
 const CODE = (qs.get('r') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 20);
 const ICONS = {'Electrical':'⚡','Plumbing':'🚰','AC / Fan':'❄️','Water / Geyser':'🚿','Furniture':'🛏️','Cleaning':'🧹','Internet / TV':'📺','Other':'📝'};
-let cat = '', MAXP = 4;
+let cat = '', MAXP = 4, KIND = 'Room', ROOMLBL = '', NEEDWHERE = false;
+const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+             set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+/** Random ID this phone keeps, so the reporter's details are remembered next time. */
+const GUEST = (() => {
+  let g = ls.get('messc_guest');
+  if (!/^[a-f0-9]{32}$/.test(g || '')) {
+    const a = new Uint8Array(16); crypto.getRandomValues(a);
+    g = [...a].map(b => b.toString(16).padStart(2, '0')).join('');
+    ls.set('messc_guest', g);
+  }
+  return g;
+})();
+let ME = null;
+try { ME = JSON.parse(ls.get('messc_me') || 'null'); } catch (e) {}
 let photos = [];                 // [{blob, url}]
 let working = false, lockedUntil = 0;
 const locked = () => working || Date.now() < lockedUntil;
@@ -208,7 +254,11 @@ function busy(on, title, sub) {
   else lockedUntil = Date.now() + 800;   // ignore late taps made while busy
 }
 function fail(m) { $('room').hidden = true; $('fatal').textContent = m; $('fatal').hidden = false; }
-function show(view) { ['form', 'done', 'track'].forEach(v => $(v).hidden = v !== view); window.scrollTo(0, 0); }
+function show(view) {
+  ['form', 'done', 'track'].forEach(v => $(v).hidden = v !== view);
+  if ($('welcome').textContent.trim()) $('welcome').hidden = view !== 'form';
+  window.scrollTo(0, 0);
+}
 
 /* ---------------- draft: keeps what was typed if the phone reloads the page ---------------- */
 const DKEY = 'messc_draft_' + CODE;
@@ -235,12 +285,38 @@ $('desc').addEventListener('input', () => { clearTimeout(saveDraft.t); saveDraft
 async function start() {
   if (!CODE) { fail('This link has no room code. Please scan the QR code in your room again.'); return; }
   try {
-    const info = await api('roomInfo', { code: CODE });
-    $('room').textContent = info.b + ' · Room ' + info.r;
+    const info = await api('roomInfo', { code: CODE, guest: GUEST });
+    KIND = info.kind || 'Room';
+    if (info.me && info.me.name) { ME = info.me; ls.set('messc_me', JSON.stringify(ME)); }
+    NEEDWHERE = !!info.needWhere;
+    const place = NEEDWHERE ? 'Mess C' : (info.b === 'Mess C' ? 'Mess C · ' + info.r : info.b + ' · ' + info.r);
+    ROOMLBL = KIND === 'Outside' ? place : info.b + ' · Room ' + info.r;
+    $('room').textContent = ROOMLBL;
+    const who = ME && ME.name ? [ME.rank, ME.name].filter(Boolean).join(' ') : '';
+    $('wTitle').textContent = who ? 'Welcome back, ' + who + ' 👋' : 'Welcome to Officers Mess C 👋';
+    $('wText').textContent = (KIND === 'Outside'
+      ? (NEEDWHERE ? 'Report a problem anywhere in the mess. ' : 'Report any problem at ' + place + '. ')
+      : 'We hope you are comfortable in Room ' + info.r + '. ') +
+      'Tell us what is wrong and the Barrack NCO will take care of it. · অফিসার্স মেস সি-তে স্বাগতম।';
+    $('welcome').hidden = false;
+    if (KIND === 'Outside') {
+      $('h1').textContent = 'Report a problem · সমস্যা জানান';
+      $('meBox').hidden = false;
+      $('fRoom').innerHTML = '<option value="">Not a room · in the corridor</option>' + (info.rooms || []).map(r => `<option>${esc(r)}</option>`).join('');
+      $('roomL').hidden = !(info.rooms && info.rooms.length);
+      if (NEEDWHERE) {
+        $('whereT').innerHTML = 'Which place? · কোথায়? <span class="opt">(required)</span>';
+        $('fWhere').placeholder = 'e.g. parking area, mosque, gym';
+      } else if (!(info.rooms && info.rooms.length)) {
+        $('fWhere').placeholder = 'e.g. near the window, back side';
+      }
+      fillMe();
+    }
     MAXP = info.maxPhotos || 4; $('maxP').textContent = MAXP;
     $('cats').innerHTML = info.cats.map(c => `<button type="button" aria-pressed="false" data-c="${esc(c)}"><span class="ic">${ICONS[c] || '•'}</span><span>${esc(c)}</span></button>`).join('');
     if (info.open && info.open.length) {
-      $('openList').innerHTML = info.open.map(o => `<li><b style="display:inline">${esc(ICONS[o.cat] || '')} ${esc(o.cat)}</b> · ${esc(o.st)} · ${esc(ago(o.at))}${o.desc ? '<br><span class="small">' + esc(o.desc) + '</span>' : ''}</li>`).join('');
+      $('openList').innerHTML = info.open.map(o => `<li>${o.id ? `<a href="?r=${esc(CODE)}&t=${esc(o.id)}">` : ''}<b style="display:inline">${esc(ICONS[o.cat] || '')} ${esc(o.cat)}</b>${o.id ? '</a>' : ''}${o.r ? ' · ' + esc(o.r) : ''} · ${esc(o.st)} · ${esc(ago(o.at))}${o.desc ? '<br><span class="small">' + esc(o.desc) + '</span>' : ''}</li>`).join('');
+      if (KIND === 'Outside') $('openBox').querySelector('b').textContent = 'Your open complaints · আপনার অভিযোগ';
       $('openBox').hidden = false;
     }
     const t = (qs.get('t') || '').replace(/[^A-Za-z0-9-]/g, '');
@@ -248,6 +324,20 @@ async function start() {
     show('form');
     await loadDraft();
   } catch (e) { fail(e.message); }
+}
+
+/* ---------------- reporter details (outside QR) ---------------- */
+function fillMe() {
+  const m = ME || {};
+  $('fName').value = m.name || ''; $('fRank').value = m.rank || ''; $('fBa').value = m.ba || ''; $('fMob').value = m.mob || '';
+  const known = !!(m.name && m.mob);
+  $('meSum').hidden = !known; $('meForm').hidden = known;
+  if (known) $('meTxt').innerHTML = `<b>${esc([m.rank, m.name].filter(Boolean).join(' '))}</b><br><span class="small">${m.ba ? 'BA ' + esc(m.ba) + ' · ' : ''}${esc(m.mob)}</span>`;
+}
+$('meEdit').addEventListener('click', () => { $('meSum').hidden = true; $('meForm').hidden = false; $('fName').focus(); });
+function readMe() {
+  return { name: $('fName').value.trim(), rank: $('fRank').value.trim(), ba: $('fBa').value.trim(),
+           mob: $('fMob').value.replace(/[^\d+]/g, '') };
 }
 
 function pickCat(c) {
@@ -430,6 +520,13 @@ $('send').addEventListener('click', async () => {
   const desc = $('desc').value.trim();
   if (!cat) { $('msg').textContent = 'Please pick what the problem is.'; return; }
   if (!desc && !photos.length) { $('msg').textContent = 'Please add a short description or a photo.'; return; }
+  let me = null;
+  if (KIND === 'Outside') {
+    me = readMe();
+    if (me.name.length < 2) { $('msg').textContent = 'Please enter your name.'; $('meSum').hidden = true; $('meForm').hidden = false; return; }
+    if (!/^\+?\d{10,14}$/.test(me.mob)) { $('msg').textContent = 'Please enter a valid mobile number.'; $('meSum').hidden = true; $('meForm').hidden = false; return; }
+    if (NEEDWHERE && $('fWhere').value.trim().length < 2) { $('msg').textContent = 'Please type the place.'; $('fWhere').focus(); return; }
+  }
   $('msg').textContent = '';
   $('send').disabled = true;
   busy(true, photos.length ? 'Uploading ' + photos.length + ' photo' + (photos.length > 1 ? 's' : '') + '…' : 'Sending…',
@@ -437,7 +534,10 @@ $('send').addEventListener('click', async () => {
   await paint();
   try {
     const data = await Promise.all(photos.map(p => toDataUrl(p.blob)));
-    lastId = await api('submitComplaint', { code: CODE, cat: cat, desc: desc, photos: data });
+    const body = { code: CODE, cat: cat, desc: desc, photos: data, guest: GUEST, device: navigator.userAgent.slice(0, 200) };
+    if (me) Object.assign(body, me, { room: $('fRoom').value, where: $('fWhere').value.trim() });
+    lastId = await api('submitComplaint', body);
+    if (me) { ME = me; ls.set('messc_me', JSON.stringify(ME)); fillMe(); }
     $('tk').textContent = lastId;
     clearDraft();
     try { history.replaceState(null, '', '?r=' + CODE + '&t=' + encodeURIComponent(lastId)); } catch (e) {}
@@ -449,7 +549,7 @@ $('send').addEventListener('click', async () => {
   busy(false);
 });
 function resetForm() {
-  cat = ''; $('desc').value = '';
+  cat = ''; $('desc').value = ''; $('fWhere').value = ''; $('fRoom').value = '';
   photos.forEach(p => URL.revokeObjectURL(p.url)); photos = []; drawThumbs();
   [...$('cats').children].forEach(x => x.setAttribute('aria-pressed', 'false'));
   try { history.replaceState(null, '', '?r=' + CODE); } catch (e) {}
@@ -466,11 +566,11 @@ async function openTrack(id) {
   show('track');
   $('tId').textContent = id; $('tMsg').textContent = 'Loading…';
   try {
-    const t = await api('track', { code: CODE, id: id });
+    const t = await api('track', { code: CODE, id: id, guest: GUEST });
     const lvl = t.st === 'Solved' ? 3 : t.st === 'In progress' ? 2 : 1;
     $('steps').innerHTML = [['Reported', 1], ['In progress', 2], ['Solved', 3]]
       .map(([n, l]) => `<div class="step ${lvl >= l ? 'on' : ''}"><i></i>${n}</div>`).join('');
-    const rows = [['Problem', (ICONS[t.cat] || '') + ' ' + t.cat], ['Status', t.st], ['Reported', when(t.at)]];
+    const rows = [['Problem', (ICONS[t.cat] || '') + ' ' + t.cat], ['Place', t.b + ' · ' + t.r], ['Status', t.st], ['Reported', when(t.at)]];
     if (t.asg) rows.push(['Sent to', t.asg]);
     if (t.note) rows.push(['Note from NCO', t.note]);
     if (t.solved) rows.push(['Solved', when(t.solved)]);
@@ -484,7 +584,7 @@ $('tRefresh').addEventListener('click', () => openTrack(trackId));
 $('rateBox').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   busy(true, 'Sending…');
-  try { await api('rate', { code: CODE, id: trackId, rating: b.dataset.rate }); $('tMsg').textContent = 'Thank you!'; }
+  try { await api('rate', { code: CODE, id: trackId, rating: b.dataset.rate, guest: GUEST }); $('tMsg').textContent = 'Thank you!'; }
   catch (x) { $('tMsg').textContent = x.message; }
   busy(false);
   openTrack(trackId);
