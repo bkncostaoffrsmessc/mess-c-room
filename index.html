@@ -10,27 +10,124 @@
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#fff}
 [hidden]{display:none!important}
+button{font:inherit;min-height:48px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .bar{background:var(--pri);color:#fff;padding:20px 18px 16px}
 .bar h1{font-size:20px;margin:0}
 .room{display:inline-block;margin-top:8px;background:var(--acc);color:var(--ink);font-weight:700;padding:4px 12px;border-radius:8px;font-size:18px;min-height:35px}
-main{max-width:520px;margin:0 auto;padding:18px 18px 40px}
+main{max-width:520px;margin:0 auto;padding:18px 18px 48px}
 .lbl{font-weight:600;font-size:15px;margin-bottom:6px}
-.cats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-button{font:inherit;min-height:48px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.cats button[aria-pressed=true]{background:var(--pri);color:#fff;border-color:var(--pri)}
-textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);min-height:100px}
-.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;border:2px dashed var(--line);border-radius:12px;padding:12px;text-align:center;font-weight:600;cursor:pointer;touch-action:manipulation}
-.drop img{width:100%;height:200px;object-fit:contain;border-radius:8px;display:block}
+.sec{margin-top:20px}
+.small{font-size:13px;color:var(--mute)}
+.err{color:var(--bad);font-weight:600}
 .go{background:var(--pri);color:#fff;border-color:var(--pri);font-weight:700;font-size:17px;width:100%}
 .go:disabled{opacity:.6}
-.err{color:var(--bad);font-weight:600}
-.done{text-align:center;padding:30px 10px}
-.done h2{color:var(--ok);margin:0 0 8px}
-.tk{font-size:32px;font-weight:800;color:var(--pri);margin:8px 0}
-.small{font-size:13px;color:var(--mute)}
-.sec{margin-top:18px}
-:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-#busy{position:fixed;inset:0;background:rgba(16,34,58,.72);display:flex;align-items:center;justify-content:center;z-index:9;padding:24px;touch-action:none}
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>Report a room problem · রুমের সমস্যা জানান</h1>
+  <div class="room" id="room">Loading room…</div>
+</div>
+
+<style>
+.notice{background:#fff4ea;border:1px solid #ffd2ad;border-radius:12px;padding:12px 14px;margin-bottom:6px}
+.notice b{display:block;margin-bottom:4px}
+.notice li{margin:2px 0}
+.cats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cats button{display:flex;align-items:center;gap:10px;justify-content:flex-start;padding:0 12px;text-align:left}
+.cats .ic{font-size:22px;line-height:1}
+.cats button[aria-pressed=true]{background:var(--pri);color:#fff;border-color:var(--pri)}
+textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);min-height:96px}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pick label{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border:2px dashed var(--line);border-radius:12px;font-weight:600;cursor:pointer;touch-action:manipulation}
+.pick label.off{opacity:.45;pointer-events:none}
+.thumbs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.th{position:relative;border-radius:12px;overflow:hidden;background:var(--card);aspect-ratio:4/3}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th .acts{position:absolute;inset:auto 0 0 0;display:flex;gap:6px;padding:6px;background:linear-gradient(transparent,rgba(0,0,0,.55))}
+.th .acts button{flex:1;min-height:38px;font-size:14px;font-weight:600;background:rgba(255,255,255,.92);border:0}
+</style>
+<main>
+  <p class="err" id="fatal" hidden></p>
+
+  <div id="form" hidden>
+    <div class="notice" id="openBox" hidden>
+      <b>Already reported for this room · আগেই জানানো হয়েছে</b>
+      <ul id="openList" style="margin:0;padding-left:20px"></ul>
+      <div class="small">If your problem is one of these, there is no need to report it again.</div>
+    </div>
+
+    <div class="sec" style="margin-top:12px">
+      <div class="lbl">What is the problem? · সমস্যা কী?</div>
+      <div class="cats" id="cats"></div>
+    </div>
+
+    <div class="sec">
+      <div class="lbl">Describe it (optional if you add a photo) · বিবরণ</div>
+      <textarea id="desc" maxlength="1000" placeholder="e.g. AC is dripping water"></textarea>
+    </div>
+
+    <div class="sec">
+      <div class="lbl">Photos (up to <span id="maxP">4</span>) · ছবি</div>
+      <div class="pick">
+        <label id="camL" for="cam">📷 Camera</label>
+        <label id="galL" for="gal">🖼️ Gallery</label>
+      </div>
+      <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+      <input type="file" id="gal" accept="image/*" multiple hidden>
+      <div class="small" style="margin-top:6px">Tap ✏️ Mark on a photo to circle or point at the problem.</div>
+      <div class="thumbs" id="thumbs"></div>
+    </div>
+
+    <p class="err" id="msg"></p>
+    <button class="go" id="send">Submit · জমা দিন</button>
+  </div>
+
+  <style>
+  .done{text-align:center;padding:24px 6px}
+  .done h2{color:var(--ok);margin:0 0 8px}
+  .tk{font-size:34px;font-weight:800;color:var(--pri);margin:6px 0}
+  .done .go{margin-top:14px}
+  </style>
+  <div class="done" id="done" hidden>
+    <h2>Complaint received · অভিযোগ গ্রহণ করা হয়েছে</h2>
+    <div>Tracking number</div>
+    <div class="tk" id="tk"></div>
+    <p class="small">The Barrack NCO has been informed. Keep this page or the link below to see progress.</p>
+    <button class="go" id="trackBtn">See progress · অগ্রগতি দেখুন</button>
+    <p><button id="again" style="padding:0 18px;margin-top:10px">Report another problem</button></p>
+  </div>
+
+  <style>
+  .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:16px 0}
+  .step{text-align:center;font-size:13px;font-weight:600;color:var(--mute)}
+  .step i{display:block;height:8px;border-radius:8px;background:var(--line);margin-bottom:6px}
+  .step.on{color:var(--ink)}.step.on i{background:var(--ok)}
+  .kv{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:6px 10px;margin:10px 0}
+  .kv dt{color:var(--mute)}.kv dd{margin:0;font-weight:600}
+  .rate{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .rate button{font-size:18px}
+  </style>
+  <div id="track" hidden>
+    <h2 style="margin:0">Complaint <span id="tId"></span></h2>
+    <div class="steps" id="steps"></div>
+    <dl class="kv" id="tInfo"></dl>
+    <div id="rateBox" hidden>
+      <div class="lbl">Was it fixed properly? · ঠিকমতো মেরামত হয়েছে?</div>
+      <div class="rate">
+        <button data-rate="Good">👍 Yes</button>
+        <button data-rate="Not good">👎 No</button>
+      </div>
+    </div>
+    <p class="small" id="tMsg"></p>
+    <button id="tRefresh" style="width:100%;margin-top:6px">Refresh</button>
+    <p><button id="tNew" style="width:100%">Report a new problem</button></p>
+  </div>
+</main>
+
+<style>
+#busy{position:fixed;inset:0;background:rgba(16,34,58,.72);display:flex;align-items:center;justify-content:center;z-index:20;padding:24px;touch-action:none}
 #busy .box{background:#fff;border-radius:18px;padding:26px 22px;text-align:center;max-width:320px;width:100%}
 .spin{width:54px;height:54px;border-radius:50%;border:6px solid var(--line);border-top-color:var(--pri);margin:0 auto 14px;animation:sp .9s linear infinite}
 .track{height:8px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:14px}
@@ -39,40 +136,38 @@ textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);bor
 @keyframes mv{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
 @media (prefers-reduced-motion:reduce){.spin,.track i{animation-duration:3s}}
 </style>
-</head>
-<body>
-<div class="bar">
-  <h1>Report a room problem · রুমের সমস্যা জানান</h1>
-  <div class="room" id="room">Loading room…</div>
-</div>
-<main>
-  <p class="err" id="fatal" hidden></p>
-  <div id="form" hidden>
-    <div>
-      <div class="lbl">What is the problem? · সমস্যা কী?</div>
-      <div class="cats" id="cats"></div>
-    </div>
-    <div class="sec">
-      <div class="lbl">Describe it (optional if you add a photo) · বিবরণ</div>
-      <textarea id="desc" maxlength="1000" placeholder="e.g. AC is dripping water"></textarea>
-    </div>
-    <div class="sec">
-      <label class="drop" id="drop" for="photo"><span>📷 Add photo · ছবি যোগ করুন</span></label>
-      <input type="file" id="photo" accept="image/*" hidden>
-    </div>
-    <p class="err" id="msg"></p>
-    <button class="go" id="send">Submit · জমা দিন</button>
-  </div>
-  <div class="done" id="done" hidden>
-    <h2>Complaint received · অভিযোগ গ্রহণ করা হয়েছে</h2>
-    <div>Tracking number</div>
-    <div class="tk" id="tk"></div>
-    <p class="small">The Barrack NCO has been informed.</p>
-    <button id="again" style="padding:0 18px">Report another problem</button>
-  </div>
-</main>
 <div id="busy" hidden role="status" aria-live="polite">
   <div class="box"><div class="spin"></div><b id="busyT">Please wait…</b><div class="small" id="busyS"></div><div class="track"><i></i></div></div>
+</div>
+
+<style>
+#ed{position:fixed;inset:0;background:#0b1320;z-index:15;display:flex;flex-direction:column}
+#ed .top,#ed .bot{display:flex;gap:8px;align-items:center;padding:10px;flex-wrap:wrap}
+#ed .top{justify-content:space-between;color:#fff}
+#ed .stage{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:6px}
+#edC{display:block;touch-action:none;background:#000;border-radius:6px}
+#ed button{min-height:44px;padding:0 14px}
+#ed .col{width:40px;min-height:40px;padding:0;border-radius:50%;border:3px solid transparent}
+#ed .col[aria-pressed=true]{border-color:#fff}
+#ed .tool[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}
+#ed .done2{background:var(--ok);color:#fff;border-color:var(--ok);font-weight:700}
+</style>
+<div id="ed" hidden>
+  <div class="top">
+    <button id="edCancel">Cancel</button>
+    <b>Mark the problem</b>
+    <button class="done2" id="edDone">Done</button>
+  </div>
+  <div class="stage"><canvas id="edC"></canvas></div>
+  <div class="bot">
+    <button class="tool" data-tool="pen" aria-pressed="true">✏️ Draw</button>
+    <button class="tool" data-tool="circle" aria-pressed="false">⭕ Circle</button>
+    <button class="tool" data-tool="arrow" aria-pressed="false">➡️ Arrow</button>
+    <button class="col" data-col="#ff2d2d" style="background:#ff2d2d" aria-pressed="true" aria-label="Red"></button>
+    <button class="col" data-col="#ffd400" style="background:#ffd400" aria-pressed="false" aria-label="Yellow"></button>
+    <button class="col" data-col="#ffffff" style="background:#fff" aria-pressed="false" aria-label="White"></button>
+    <button id="edUndo">↶ Undo</button>
+  </div>
 </div>
 
 <script>
@@ -81,11 +176,17 @@ textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);bor
 const API = 'https://script.google.com/macros/s/AKfycbzBVJ8EDO36-u4x3Td3cSaH3hog7gDlLG-8mmcjZ-2w4cfX0mtoMMQJo9Lm4rD59hmC/exec';
 
 const $ = i => document.getElementById(i);
-const CODE = (new URLSearchParams(location.search).get('r') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 20);
-let cat = '', photo = null, previewUrl = '';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const qs = new URLSearchParams(location.search);
+const CODE = (qs.get('r') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 20);
+const ICONS = {'Electrical':'⚡','Plumbing':'🚰','AC / Fan':'❄️','Water / Geyser':'🚿','Furniture':'🛏️','Cleaning':'🧹','Internet / TV':'📺','Other':'📝'};
+let cat = '', MAXP = 4;
+let photos = [];                 // [{blob, url}]
 let working = false, lockedUntil = 0;
 const locked = () => working || Date.now() < lockedUntil;
 const paint = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
+const ago = t => { if (!t) return ''; const m = (Date.now() - t) / 6e4; return m < 60 ? Math.max(1, Math.round(m)) + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+const when = t => t ? new Date(t).toLocaleString() : '';
 
 /** POST as text/plain so the browser sends it without a CORS preflight; Apps Script then allows the reply. */
 async function api(action, data) {
@@ -106,28 +207,60 @@ function busy(on, title, sub) {
   if (on) { $('busyT').textContent = title; $('busyS').textContent = sub || ''; }
   else lockedUntil = Date.now() + 800;   // ignore late taps made while busy
 }
+function fail(m) { $('room').hidden = true; $('fatal').textContent = m; $('fatal').hidden = false; }
+function show(view) { ['form', 'done', 'track'].forEach(v => $(v).hidden = v !== view); window.scrollTo(0, 0); }
 
-/* ---- load room ---- */
+/* ---------------- draft: keeps what was typed if the phone reloads the page ---------------- */
+const DKEY = 'messc_draft_' + CODE;
+async function saveDraft() {
+  try {
+    const ph = await Promise.all(photos.map(p => toDataUrl(p.blob)));
+    sessionStorage.setItem(DKEY, JSON.stringify({ cat: cat, desc: $('desc').value, photos: ph }));
+  } catch (e) { try { sessionStorage.setItem(DKEY, JSON.stringify({ cat: cat, desc: $('desc').value, photos: [] })); } catch (x) {} }
+}
+async function loadDraft() {
+  let d; try { d = JSON.parse(sessionStorage.getItem(DKEY) || 'null'); } catch (e) {}
+  if (!d) return;
+  if (d.cat) pickCat(d.cat);
+  if (d.desc) $('desc').value = d.desc;
+  for (const u of (d.photos || []).slice(0, MAXP)) {
+    try { const b = await (await fetch(u)).blob(); photos.push({ blob: b, url: URL.createObjectURL(b) }); } catch (e) {}
+  }
+  drawThumbs();
+}
+function clearDraft() { try { sessionStorage.removeItem(DKEY); } catch (e) {} }
+$('desc').addEventListener('input', () => { clearTimeout(saveDraft.t); saveDraft.t = setTimeout(saveDraft, 600); });
+
+/* ---------------- start ---------------- */
 async function start() {
   if (!CODE) { fail('This link has no room code. Please scan the QR code in your room again.'); return; }
   try {
     const info = await api('roomInfo', { code: CODE });
     $('room').textContent = info.b + ' · Room ' + info.r;
-    $('cats').innerHTML = info.cats.map(() => '<button type="button" aria-pressed="false"></button>').join('');
-    [...$('cats').children].forEach((b, i) => { b.textContent = info.cats[i]; b.dataset.c = info.cats[i]; });
-    $('form').hidden = false;
+    MAXP = info.maxPhotos || 4; $('maxP').textContent = MAXP;
+    $('cats').innerHTML = info.cats.map(c => `<button type="button" aria-pressed="false" data-c="${esc(c)}"><span class="ic">${ICONS[c] || '•'}</span><span>${esc(c)}</span></button>`).join('');
+    if (info.open && info.open.length) {
+      $('openList').innerHTML = info.open.map(o => `<li><b style="display:inline">${esc(ICONS[o.cat] || '')} ${esc(o.cat)}</b> · ${esc(o.st)} · ${esc(ago(o.at))}${o.desc ? '<br><span class="small">' + esc(o.desc) + '</span>' : ''}</li>`).join('');
+      $('openBox').hidden = false;
+    }
+    const t = (qs.get('t') || '').replace(/[^A-Za-z0-9-]/g, '');
+    if (t) { openTrack(t); return; }
+    show('form');
+    await loadDraft();
   } catch (e) { fail(e.message); }
 }
-function fail(m) { $('room').hidden = true; $('fatal').textContent = m; $('fatal').hidden = false; }
 
+function pickCat(c) {
+  cat = c;
+  [...$('cats').children].forEach(x => x.setAttribute('aria-pressed', x.dataset.c === c));
+}
 $('cats').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || locked()) return;
-  cat = b.dataset.c;
-  [...$('cats').children].forEach(x => x.setAttribute('aria-pressed', x === b));
+  pickCat(b.dataset.c); saveDraft();
 });
 
-/* ---- photo: shrink in a background worker where possible, so the screen never freezes ---- */
-const MAX = 1000, Q = 0.7;
+/* ---------------- photos: shrink in a background worker where possible, so the screen never freezes ---------------- */
+const MAX = 1200, Q = 0.72;
 const WORKER_SRC = `self.onmessage = async e => {
   try {
     const bmp = await createImageBitmap(e.data.file, { imageOrientation: 'from-image' });
@@ -149,17 +282,17 @@ function shrinkInWorker(file) {
     w.postMessage({ file: file, max: MAX, q: Q });
   });
 }
-function loadImg(file) {
+function loadImg(src) {
   return new Promise((res, rej) => {
     const img = new Image();
     img.onload = () => res(img);
     img.onerror = () => rej(new Error('bad image'));
-    img.src = URL.createObjectURL(file);
+    img.src = typeof src === 'string' ? src : URL.createObjectURL(src);
   });
 }
 async function shrinkOnPage(file) {
   let src;
-  try { src = await createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 900, resizeQuality: 'medium' }); }
+  try { src = await createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 1000, resizeQuality: 'medium' }); }
   catch (x) { src = await loadImg(file); }
   const s = Math.min(1, MAX / Math.max(src.width, src.height));
   const c = document.createElement('canvas');
@@ -174,55 +307,187 @@ const toDataUrl = blob => new Promise((res, rej) => {
   r.readAsDataURL(blob);
 });
 
-$('drop').addEventListener('click', () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
-$('photo').addEventListener('change', async e => {
-  const f = e.target.files[0]; if (!f) return;
+function drawThumbs() {
+  $('thumbs').innerHTML = photos.map((p, i) => `<div class="th"><img alt="Photo ${i + 1}" data-i="${i}">
+    <div class="acts"><button data-mark="${i}">✏️ Mark</button><button data-del="${i}" aria-label="Remove photo" style="flex:0 0 46px">✕</button></div></div>`).join('');
+  $('thumbs').querySelectorAll('img').forEach(img => { img.src = photos[+img.dataset.i].url; });
+  const full = photos.length >= MAXP;
+  $('camL').classList.toggle('off', full); $('galL').classList.toggle('off', full);
+}
+async function addFiles(files) {
+  files = [...files].slice(0, MAXP - photos.length);
+  if (!files.length) { $('msg').textContent = 'You can add up to ' + MAXP + ' photos.'; return; }
   $('msg').textContent = '';
-  busy(true, 'Preparing photo…', 'ছবি প্রস্তুত হচ্ছে');
+  busy(true, files.length > 1 ? 'Preparing ' + files.length + ' photos…' : 'Preparing photo…', 'ছবি প্রস্তুত হচ্ছে');
   await paint();
-  try {
-    let blob;
-    try { blob = await shrinkInWorker(f); } catch (x) { blob = await shrinkOnPage(f); }
-    photo = await toDataUrl(blob);
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = URL.createObjectURL(blob);
-    $('drop').innerHTML = '<img alt="Selected photo"><span>Change photo</span>';
-    $('drop').querySelector('img').src = previewUrl;
-  } catch (x) {
-    photo = null;
-    $('msg').textContent = 'Could not read that photo. Try another.';
+  let bad = 0;
+  for (const f of files) {
+    try {
+      let blob;
+      try { blob = await shrinkInWorker(f); } catch (x) { blob = await shrinkOnPage(f); }
+      photos.push({ blob: blob, url: URL.createObjectURL(blob) });
+    } catch (x) { bad++; }
   }
-  e.target.value = '';
+  if (bad) $('msg').textContent = bad + ' photo(s) could not be read. Try another.';
+  drawThumbs();
   busy(false);
+  saveDraft();
+}
+['cam', 'gal'].forEach(id => $(id).addEventListener('change', e => { const f = e.target.files; if (f && f.length) addFiles(f); e.target.value = ''; }));
+['camL', 'galL'].forEach(id => $(id).addEventListener('click', () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }));
+$('thumbs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || locked()) return;
+  if (b.dataset.del != null) { const i = +b.dataset.del; URL.revokeObjectURL(photos[i].url); photos.splice(i, 1); drawThumbs(); saveDraft(); }
+  if (b.dataset.mark != null) openEditor(+b.dataset.mark);
 });
 
-/* ---- submit ---- */
+/* ---------------- photo marking: draw, circle, arrow ---------------- */
+const ed = { i: -1, img: null, strokes: [], cur: null, tool: 'pen', col: '#ff2d2d' };
+const cv = $('edC'), cx = cv.getContext('2d');
+async function openEditor(i) {
+  ed.i = i; ed.strokes = []; ed.cur = null;
+  ed.img = await loadImg(photos[i].url);
+  cv.width = ed.img.naturalWidth; cv.height = ed.img.naturalHeight;
+  $('ed').hidden = false;
+  fit();
+  render();
+}
+/** Scale the canvas on screen to fit the space, keeping the photo's shape. Drawing stays at full size. */
+function fit() {
+  if ($('ed').hidden) return;
+  const st = cv.parentElement.getBoundingClientRect();
+  const k = Math.min((st.width - 12) / cv.width, (st.height - 12) / cv.height, 1);
+  cv.style.width = Math.floor(cv.width * k) + 'px';
+  cv.style.height = Math.floor(cv.height * k) + 'px';
+}
+window.addEventListener('resize', fit);
+function lw() { return Math.max(4, Math.round(Math.max(cv.width, cv.height) / 120)); }
+function drawStroke(s) {
+  cx.strokeStyle = s.col; cx.fillStyle = s.col; cx.lineWidth = s.w; cx.lineCap = 'round'; cx.lineJoin = 'round';
+  const p = s.pts; if (!p.length) return;
+  if (s.tool === 'pen') {
+    cx.beginPath(); cx.moveTo(p[0][0], p[0][1]); p.forEach(q => cx.lineTo(q[0], q[1])); cx.stroke();
+  } else {
+    const a = p[0], b = p[p.length - 1];
+    if (s.tool === 'circle') {
+      cx.beginPath();
+      cx.ellipse((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.abs(b[0] - a[0]) / 2 + 1, Math.abs(b[1] - a[1]) / 2 + 1, 0, 0, Math.PI * 2);
+      cx.stroke();
+    } else {
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), h = s.w * 4;
+      cx.beginPath(); cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]); cx.stroke();
+      cx.beginPath(); cx.moveTo(b[0], b[1]);
+      cx.lineTo(b[0] - h * Math.cos(ang - 0.45), b[1] - h * Math.sin(ang - 0.45));
+      cx.lineTo(b[0] - h * Math.cos(ang + 0.45), b[1] - h * Math.sin(ang + 0.45));
+      cx.closePath(); cx.fill();
+    }
+  }
+}
+function render() {
+  cx.drawImage(ed.img, 0, 0);
+  ed.strokes.forEach(drawStroke);
+  if (ed.cur) drawStroke(ed.cur);
+}
+function pos(e) {
+  const r = cv.getBoundingClientRect();
+  return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height];
+}
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); cv.setPointerCapture(e.pointerId);
+  ed.cur = { tool: ed.tool, col: ed.col, w: lw(), pts: [pos(e)] };
+  render();
+});
+cv.addEventListener('pointermove', e => {
+  if (!ed.cur) return;
+  const p = pos(e);
+  if (ed.cur.tool === 'pen') ed.cur.pts.push(p); else ed.cur.pts[1] = p;
+  render();
+});
+const endStroke = () => { if (ed.cur && ed.cur.pts.length > 1) ed.strokes.push(ed.cur); ed.cur = null; render(); };
+cv.addEventListener('pointerup', endStroke);
+cv.addEventListener('pointercancel', endStroke);
+document.querySelectorAll('#ed .tool').forEach(b => b.addEventListener('click', () => {
+  ed.tool = b.dataset.tool; document.querySelectorAll('#ed .tool').forEach(x => x.setAttribute('aria-pressed', x === b));
+}));
+document.querySelectorAll('#ed .col').forEach(b => b.addEventListener('click', () => {
+  ed.col = b.dataset.col; document.querySelectorAll('#ed .col').forEach(x => x.setAttribute('aria-pressed', x === b));
+}));
+$('edUndo').addEventListener('click', () => { ed.strokes.pop(); render(); });
+$('edCancel').addEventListener('click', () => { $('ed').hidden = true; });
+$('edDone').addEventListener('click', () => {
+  if (!ed.strokes.length) { $('ed').hidden = true; return; }
+  render();
+  cv.toBlob(b => {
+    if (b) { URL.revokeObjectURL(photos[ed.i].url); photos[ed.i] = { blob: b, url: URL.createObjectURL(b) }; drawThumbs(); saveDraft(); }
+    $('ed').hidden = true;
+  }, 'image/jpeg', Q);
+});
+
+/* ---------------- submit ---------------- */
+let lastId = '';
 $('send').addEventListener('click', async () => {
   if (locked()) return;
   const desc = $('desc').value.trim();
   if (!cat) { $('msg').textContent = 'Please pick what the problem is.'; return; }
-  if (!desc && !photo) { $('msg').textContent = 'Please add a short description or a photo.'; return; }
+  if (!desc && !photos.length) { $('msg').textContent = 'Please add a short description or a photo.'; return; }
   $('msg').textContent = '';
   $('send').disabled = true;
-  busy(true, photo ? 'Uploading photo…' : 'Sending…', "Please don't close this page · পেজটি বন্ধ করবেন না");
+  busy(true, photos.length ? 'Uploading ' + photos.length + ' photo' + (photos.length > 1 ? 's' : '') + '…' : 'Sending…',
+    "Please don't close this page · পেজটি বন্ধ করবেন না");
   await paint();
   try {
-    const id = await api('submitComplaint', { code: CODE, cat: cat, desc: desc, photo: photo });
-    $('tk').textContent = id;
-    $('form').hidden = true; $('done').hidden = false;
-    window.scrollTo(0, 0);
+    const data = await Promise.all(photos.map(p => toDataUrl(p.blob)));
+    lastId = await api('submitComplaint', { code: CODE, cat: cat, desc: desc, photos: data });
+    $('tk').textContent = lastId;
+    clearDraft();
+    try { history.replaceState(null, '', '?r=' + CODE + '&t=' + encodeURIComponent(lastId)); } catch (e) {}
+    show('done');
   } catch (e) {
     $('msg').textContent = e.message;
   }
   $('send').disabled = false;
   busy(false);
 });
-
-$('again').addEventListener('click', () => {
-  cat = ''; photo = null; $('desc').value = '';
-  $('drop').innerHTML = '<span>📷 Add photo · ছবি যোগ করুন</span>';
+function resetForm() {
+  cat = ''; $('desc').value = '';
+  photos.forEach(p => URL.revokeObjectURL(p.url)); photos = []; drawThumbs();
   [...$('cats').children].forEach(x => x.setAttribute('aria-pressed', 'false'));
-  $('form').hidden = false; $('done').hidden = true;
+  try { history.replaceState(null, '', '?r=' + CODE); } catch (e) {}
+  show('form');
+}
+$('again').addEventListener('click', resetForm);
+$('tNew').addEventListener('click', resetForm);
+$('trackBtn').addEventListener('click', () => openTrack(lastId));
+
+/* ---------------- tracking + rating ---------------- */
+let trackId = '';
+async function openTrack(id) {
+  trackId = id;
+  show('track');
+  $('tId').textContent = id; $('tMsg').textContent = 'Loading…';
+  try {
+    const t = await api('track', { code: CODE, id: id });
+    const lvl = t.st === 'Solved' ? 3 : t.st === 'In progress' ? 2 : 1;
+    $('steps').innerHTML = [['Reported', 1], ['In progress', 2], ['Solved', 3]]
+      .map(([n, l]) => `<div class="step ${lvl >= l ? 'on' : ''}"><i></i>${n}</div>`).join('');
+    const rows = [['Problem', (ICONS[t.cat] || '') + ' ' + t.cat], ['Status', t.st], ['Reported', when(t.at)]];
+    if (t.asg) rows.push(['Sent to', t.asg]);
+    if (t.note) rows.push(['Note from NCO', t.note]);
+    if (t.solved) rows.push(['Solved', when(t.solved)]);
+    if (t.rating) rows.push(['Your rating', t.rating === 'Good' ? '👍 Fixed properly' : '👎 Not fixed properly']);
+    $('tInfo').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+    $('rateBox').hidden = !(t.st === 'Solved' && !t.rating);
+    $('tMsg').textContent = 'Updated ' + new Date().toLocaleTimeString();
+  } catch (e) { $('tMsg').textContent = e.message; }
+}
+$('tRefresh').addEventListener('click', () => openTrack(trackId));
+$('rateBox').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  busy(true, 'Sending…');
+  try { await api('rate', { code: CODE, id: trackId, rating: b.dataset.rate }); $('tMsg').textContent = 'Thank you!'; }
+  catch (x) { $('tMsg').textContent = x.message; }
+  busy(false);
+  openTrack(trackId);
 });
 
 start();
