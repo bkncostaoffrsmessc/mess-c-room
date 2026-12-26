@@ -13,10 +13,10 @@ body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif
 button{font:inherit;min-height:48px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .bar{background:var(--pri);color:#fff;padding:20px 18px 16px}
-.bar h1{font-size:20px;margin:0}
+.bar h1{font-size:22px;margin:0}
 .room{display:inline-block;margin-top:8px;background:var(--acc);color:var(--ink);font-weight:700;padding:4px 12px;border-radius:8px;font-size:18px;min-height:35px}
 main{max-width:520px;margin:0 auto;padding:18px 18px 48px}
-.lbl{font-weight:600;font-size:15px;margin-bottom:6px}
+.lbl{font-weight:700;font-size:19px;margin-bottom:8px}
 .sec{margin-top:20px}
 .small{font-size:13px;color:var(--mute)}
 .err{color:var(--bad);font-weight:600}
@@ -32,12 +32,12 @@ main{max-width:520px;margin:0 auto;padding:18px 18px 48px}
 
 <style>
 .welcome{background:#eef3ff;border:1px solid #cdd9f7;border-radius:14px;padding:14px 16px;margin-bottom:14px}
-.welcome h2{margin:0 0 4px;font-size:20px}
+.welcome h2{margin:0 0 4px;font-size:22px}
 .welcome p{margin:0;color:#33445c}
 .me{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .me .sum{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .me .sum button{min-height:40px;padding:0 14px}
-.fld{display:grid;gap:4px;margin-top:10px;font-weight:600;font-size:15px}
+.fld{display:grid;gap:4px;margin-top:12px;font-weight:700;font-size:18px}
 .fld input,.fld select{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);min-height:46px;width:100%}
 .fld .opt{font-weight:400;color:var(--mute);font-size:13px;display:inline}
 .fld{grid-template-columns:minmax(0,1fr)}.fld>span.opt{margin-left:4px}
@@ -45,7 +45,7 @@ main{max-width:520px;margin:0 auto;padding:18px 18px 48px}
 .notice b{display:block;margin-bottom:4px}
 .notice li{margin:2px 0}
 .cats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.cats button{display:flex;align-items:center;gap:10px;justify-content:flex-start;padding:0 12px;text-align:left}
+.cats button{font-size:17px;display:flex;align-items:center;gap:10px;justify-content:flex-start;padding:0 12px;text-align:left}
 .cats .ic{font-size:22px;line-height:1}
 .cats button[aria-pressed=true]{background:var(--pri);color:#fff;border-color:var(--pri)}
 textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);min-height:96px}
@@ -67,11 +67,7 @@ textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);bor
   </div>
 
   <div id="form" hidden>
-    <div class="notice" id="openBox" hidden>
-      <b>Already reported for this room · আগেই জানানো হয়েছে</b>
-      <ul id="openList" style="margin:0;padding-left:20px"></ul>
-      <div class="small">If your problem is one of these, there is no need to report it again.</div>
-    </div>
+
 
     <div id="whoBox" hidden style="margin-bottom:16px">
       <label class="fld" style="margin-top:0">Who is reporting? · কে জানাচ্ছেন?
@@ -334,11 +330,6 @@ async function start() {
     }
     MAXP = info.maxPhotos || 4; $('maxP').textContent = MAXP;
     $('cats').innerHTML = info.cats.map(c => `<button type="button" aria-pressed="false" data-c="${esc(c)}"><span class="ic">${ICONS[c] || '•'}</span><span>${esc(c)}</span></button>`).join('');
-    if (info.open && info.open.length) {
-      $('openList').innerHTML = info.open.map(o => `<li>${o.id ? `<a href="?r=${esc(CODE)}&t=${esc(o.id)}">` : ''}<b style="display:inline">${esc(ICONS[o.cat] || '')} ${esc(o.cat)}</b>${o.id ? '</a>' : ''}${o.r ? ' · ' + esc(o.r) : ''} · ${esc(o.st)} · ${esc(ago(o.at))}${o.desc ? '<br><span class="small">' + esc(o.desc) + '</span>' : ''}</li>`).join('');
-      if (KIND === 'Outside') $('openBox').querySelector('b').textContent = 'Your open complaints · আপনার অভিযোগ';
-      $('openBox').hidden = false;
-    }
     const t = (qs.get('t') || '').replace(/[^A-Za-z0-9-]/g, '');
     if (t) { openTrack(t); return; }
     show('form');
