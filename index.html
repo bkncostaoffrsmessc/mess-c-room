@@ -73,12 +73,21 @@ textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);bor
       <div class="small">If your problem is one of these, there is no need to report it again.</div>
     </div>
 
+    <div id="whoBox" hidden style="margin-bottom:16px">
+      <label class="fld" style="margin-top:0">Who is reporting? · কে জানাচ্ছেন?
+        <select id="fWho"></select></label>
+      <div class="small" style="margin-top:4px">From the mess booking list for this room.</div>
+    </div>
+
     <div id="meBox" hidden>
       <div class="lbl">Your details · আপনার তথ্য</div>
       <div class="me">
         <div class="sum" id="meSum" hidden><div id="meTxt"></div><button type="button" id="meEdit">Edit</button></div>
         <div id="meForm">
-          <label class="fld">Name · নাম<input id="fName" autocomplete="name" maxlength="80"></label>
+          <label class="fld" style="margin-top:0">Register as · নিবন্ধন
+            <select id="fType"><option value="Person">Person (myself)</option><option value="Appointment">Appointment (e.g. Mess Secretary)</option></select></label>
+          <label class="fld" id="apptL" hidden>Appointment · নিয়োগ<input id="fAppt" maxlength="80" placeholder="e.g. Mess Secretary, Duty Officer"></label>
+          <label class="fld"><span id="nameT">Name · নাম</span><input id="fName" autocomplete="name" maxlength="80"></label>
           <label class="fld">Rank <span class="opt">(optional)</span><input id="fRank" maxlength="30" placeholder="e.g. Maj"></label>
           <label class="fld">BA no <span class="opt">(optional)</span><input id="fBa" maxlength="20" inputmode="numeric"></label>
           <label class="fld">Mobile · মোবাইল<input id="fMob" type="tel" autocomplete="tel" maxlength="16" placeholder="01XXXXXXXXX"></label>
@@ -287,13 +296,24 @@ async function start() {
   try {
     const info = await api('roomInfo', { code: CODE, guest: GUEST });
     KIND = info.kind || 'Room';
-    if (info.me && info.me.name) { ME = info.me; ls.set('messc_me', JSON.stringify(ME)); }
+    if (KIND === 'Outside') {
+      if (info.me) { ME = info.me; ls.set('messc_me', JSON.stringify(ME)); }
+      else { ME = null; }   // the admin removed this phone's details: ask again
+    }
     NEEDWHERE = !!info.needWhere;
     const place = NEEDWHERE ? 'Mess C' : (info.b === 'Mess C' ? 'Mess C · ' + info.r : info.b + ' · ' + info.r);
     ROOMLBL = KIND === 'Outside' ? place : info.b + ' · Room ' + info.r;
     $('room').textContent = ROOMLBL;
-    const who = ME && ME.name ? [ME.rank, ME.name].filter(Boolean).join(' ') : '';
-    $('wTitle').textContent = who ? 'Welcome back, ' + who + ' 👋' : 'Welcome to Officers Mess C 👋';
+    const people = KIND === 'Room' ? (info.people || []) : [];
+    const who = KIND === 'Room'
+      ? (people.length === 1 ? people[0] : '')
+      : (ME ? (ME.type === 'Appointment' ? ME.appt : [ME.rank, ME.name].filter(Boolean).join(' ')) : '');
+    if (KIND === 'Room' && people.length) {
+      $('fWho').innerHTML = (people.length > 1 ? '<option value="">Choose your name…</option>' : '') +
+        people.map((p, i) => `<option value="${i}">${esc(p)}</option>`).join('') + '<option value="none">Someone else (not listed)</option>';
+      $('whoBox').hidden = false;
+    }
+    $('wTitle').textContent = who ? (KIND === 'Room' ? 'Welcome, ' : 'Welcome back, ') + who + ' 👋' : 'Welcome to Officers Mess C 👋';
     $('wText').textContent = (KIND === 'Outside'
       ? (NEEDWHERE ? 'Report a problem anywhere in the mess. ' : 'Report any problem at ' + place + '. ')
       : 'We hope you are comfortable in Room ' + info.r + '. ') +
@@ -327,17 +347,29 @@ async function start() {
 }
 
 /* ---------------- reporter details (outside QR) ---------------- */
+function setType(t) {
+  $('fType').value = t;
+  const appt = t === 'Appointment';
+  $('apptL').hidden = !appt;
+  $('nameT').innerHTML = appt ? 'Name of holder <span class="opt">(optional)</span>' : 'Name · নাম';
+}
+$('fType').addEventListener('change', () => setType($('fType').value));
 function fillMe() {
   const m = ME || {};
+  setType(m.type === 'Appointment' ? 'Appointment' : 'Person');
+  $('fAppt').value = m.appt || '';
   $('fName').value = m.name || ''; $('fRank').value = m.rank || ''; $('fBa').value = m.ba || ''; $('fMob').value = m.mob || '';
-  const known = !!(m.name && m.mob);
+  const known = !!(m.mob && (m.type === 'Appointment' ? m.appt : m.name));
   $('meSum').hidden = !known; $('meForm').hidden = known;
-  if (known) $('meTxt').innerHTML = `<b>${esc([m.rank, m.name].filter(Boolean).join(' '))}</b><br><span class="small">${m.ba ? 'BA ' + esc(m.ba) + ' · ' : ''}${esc(m.mob)}</span>`;
+  if (known) {
+    const title = m.type === 'Appointment' ? m.appt + (m.name ? ' · ' + m.name : '') : [m.rank, m.name].filter(Boolean).join(' ');
+    $('meTxt').innerHTML = `<b>${esc(title)}</b><br><span class="small">${m.type === 'Appointment' ? 'Appointment · ' : ''}${m.ba ? 'BA ' + esc(m.ba) + ' · ' : ''}${esc(m.mob)}</span>`;
+  }
 }
 $('meEdit').addEventListener('click', () => { $('meSum').hidden = true; $('meForm').hidden = false; $('fName').focus(); });
 function readMe() {
-  return { name: $('fName').value.trim(), rank: $('fRank').value.trim(), ba: $('fBa').value.trim(),
-           mob: $('fMob').value.replace(/[^\d+]/g, '') };
+  return { type: $('fType').value, appt: $('fAppt').value.trim(), name: $('fName').value.trim(), rank: $('fRank').value.trim(),
+           ba: $('fBa').value.trim(), mob: $('fMob').value.replace(/[^\d+]/g, '') };
 }
 
 function pickCat(c) {
@@ -520,10 +552,12 @@ $('send').addEventListener('click', async () => {
   const desc = $('desc').value.trim();
   if (!cat) { $('msg').textContent = 'Please pick what the problem is.'; return; }
   if (!desc && !photos.length) { $('msg').textContent = 'Please add a short description or a photo.'; return; }
+  if (!$('whoBox').hidden && $('fWho').value === '') { $('msg').textContent = 'Please choose who is reporting.'; $('fWho').focus(); return; }
   let me = null;
   if (KIND === 'Outside') {
     me = readMe();
-    if (me.name.length < 2) { $('msg').textContent = 'Please enter your name.'; $('meSum').hidden = true; $('meForm').hidden = false; return; }
+    if (me.type === 'Appointment' && me.appt.length < 2) { $('msg').textContent = 'Please enter the appointment.'; $('meSum').hidden = true; $('meForm').hidden = false; return; }
+    if (me.type === 'Person' && me.name.length < 2) { $('msg').textContent = 'Please enter your name.'; $('meSum').hidden = true; $('meForm').hidden = false; return; }
     if (!/^\+?\d{10,14}$/.test(me.mob)) { $('msg').textContent = 'Please enter a valid mobile number.'; $('meSum').hidden = true; $('meForm').hidden = false; return; }
     if (NEEDWHERE && $('fWhere').value.trim().length < 2) { $('msg').textContent = 'Please type the place.'; $('fWhere').focus(); return; }
   }
@@ -536,6 +570,7 @@ $('send').addEventListener('click', async () => {
     const data = await Promise.all(photos.map(p => toDataUrl(p.blob)));
     const body = { code: CODE, cat: cat, desc: desc, photos: data, guest: GUEST, device: navigator.userAgent.slice(0, 200) };
     if (me) Object.assign(body, me, { room: $('fRoom').value, where: $('fWhere').value.trim() });
+    if (!$('whoBox').hidden) body.occ = $('fWho').value;
     lastId = await api('submitComplaint', body);
     if (me) { ME = me; ls.set('messc_me', JSON.stringify(ME)); fillMe(); }
     $('tk').textContent = lastId;
